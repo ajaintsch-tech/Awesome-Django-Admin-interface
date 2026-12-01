@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DB InfraGO – Trassen- &amp; Kabelnetz-Planer</title>
+<link rel="icon" href="data:,">
+<style>*,*::before,*::after{box-sizing:border-box}body{margin:0}[hidden]{display:none!important}</style>
+<!-- Icons: lokal mitgeliefert (lucide 0.460.0, ISC), damit die App ohne Internet läuft -->
+<script src="vendor/lucide.min.js"></script>
+<style>
+  /* Layout: Kopfzeile, darunter Navigation (Handy unten, Tablet als Icon-Leiste, Desktop fest) und Inhalt */
+  :root {
+    --bg: #f3f5f8; --surface: #ffffff; --surface2: #e9edf3; --border: #d0d8e2;
+    --text: #141b26; --muted: #536073;
+    --accent: #c8100f; --accent-bg: #d4151a; --on-accent: #ffffff;
+    --map: #e8edf4; --rail: #8794a6; --t-lst: #0369a1; --t-tk: #a16207;
+    --ok: #0f7a4b; --ok-bg: #d9f2e4; --warn: #85560a; --warn-bg: #fbe9bd;
+    --bad: #b42318; --bad-bg: #fde0dd; --info: #1d4ed8; --info-bg: #dce6fc;
+    --neutral: #3f4b5d; --neutral-bg: #e3e8ef;
+    --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b1220; --surface: #131c2e; --surface2: #1b2740; --border: #2b3a56;
+      --text: #e8edf5; --muted: #98a6bc;
+      --accent: #ff7a7a; --map: #0a101c; --rail: #5f6f88; --t-lst: #38bdf8; --t-tk: #eab308;
+      --ok: #4ade80; --ok-bg: #12351f; --warn: #fbbf24; --warn-bg: #3a2d0a;
+      --bad: #f87171; --bad-bg: #3d1717; --info: #9dbaff; --info-bg: #172447;
+      --neutral: #b6c2d4; --neutral-bg: #222f48; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b1220; --surface: #131c2e; --surface2: #1b2740; --border: #2b3a56;
+    --text: #e8edf5; --muted: #98a6bc;
+    --accent: #ff7a7a; --map: #0a101c; --rail: #5f6f88; --t-lst: #38bdf8; --t-tk: #eab308;
+    --ok: #4ade80; --ok-bg: #12351f; --warn: #fbbf24; --warn-bg: #3a2d0a;
+    --bad: #f87171; --bad-bg: #3d1717; --info: #9dbaff; --info-bg: #172447;
+    --neutral: #b6c2d4; --neutral-bg: #222f48; color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.45; overflow: hidden; }
+  *:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  #app { height: 100%; display: flex; flex-direction: column; min-width: 0; }
+
+  /* Kopfzeile */
+  .top { display: flex; align-items: center; gap: 8px; padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px)); background: var(--surface); border-bottom: 1px solid var(--border); flex: none; }
+  .logo { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-bg); color: var(--on-accent); font-weight: 800; padding: 5px 9px; border-radius: 4px; font-size: 13px; letter-spacing: .04em; white-space: nowrap; }
+  .logo small { font-weight: 500; opacity: .9; border-left: 1px solid rgba(255,255,255,.5); padding-left: 6px; }
+  .ttl { font-weight: 700; font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); font-weight: 600; cursor: pointer; }
+  .btn:hover { border-color: var(--rail); }
+  .btn.primary { background: var(--accent-bg); border-color: var(--accent-bg); color: var(--on-accent); }
+  .btn.danger { color: var(--bad); background: var(--bad-bg); border-color: transparent; }
+  .btn.ok { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+  .btn.sm { min-height: 36px; padding: 0 10px; font-size: 13px; }
+  .sel-role { min-height: 44px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); padding: 0 8px; max-width: 9.5rem; }
+  .ic { width: 16px; height: 16px; flex: none; }
+
+  /* Navigation */
+  .body-row { display: flex; flex: 1; min-height: 0; }
+  .rail { display: none; flex-direction: column; gap: 4px; width: 4rem; flex: none; background: var(--surface); border-right: 1px solid var(--border); padding: 8px; overflow-y: auto; transition: width .15s; }
+  .rail.expanded { width: 14rem; }
+  .rail .lbl { display: none; }
+  .rail.expanded .lbl { display: inline; }
+  .nav-btn { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 0; background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; text-align: left; white-space: nowrap; }
+  .nav-btn:hover { background: var(--surface2); color: var(--text); }
+  .nav-btn[aria-current="page"] { background: var(--accent-bg); color: var(--on-accent); }
+  .tabbar { display: flex; flex: none; background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+  .tabbar .nav-btn { flex: 1; flex-direction: column; gap: 2px; justify-content: center; font-size: 11px; min-height: 56px; padding: 0 2px; border-radius: 0; }
+  .tabbar .nav-btn[aria-current="page"] { background: transparent; color: var(--accent); box-shadow: inset 0 3px 0 var(--accent-bg); }
+  @media (min-width: 600px) { .rail { display: flex; } .tabbar { display: none; } }
+  @media (min-width: 1024px) { .rail { width: 14rem; } .rail .lbl { display: inline; } .rail-toggle { display: none !important; } }
+
+  /* Inhaltsbereich */
+  main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
+  main.fill { overflow: hidden; display: flex; flex-direction: column; }
+  .page { max-width: 1200px; margin: 0 auto; padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 16px; }
+  .page h2 { font-size: 18px; font-weight: 700; margin: 0; text-wrap: balance; }
+  .page p.sub { margin: 2px 0 0; color: var(--muted); }
+  .head-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; min-width: 0; }
+
+  /* Chips */
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .chip.ok { color: var(--ok); background: var(--ok-bg); } .chip.warn { color: var(--warn); background: var(--warn-bg); }
+  .chip.bad { color: var(--bad); background: var(--bad-bg); } .chip.info { color: var(--info); background: var(--info-bg); }
+  .chip.neutral { color: var(--neutral); background: var(--neutral-bg); }
+  .chip .ic { width: 13px; height: 13px; }
+
+  /* Tabellen (Tablet/Desktop) und Kartenliste (Handy) */
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl th { text-align: left; padding: 10px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); background: var(--surface2); border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .tbl td { padding: 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl tbody tr { cursor: pointer; }
+  .tbl tbody tr:hover { background: var(--surface2); }
+  .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .card { width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; min-height: 44px; }
+  .card-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 700; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+  /* Lookup-Reiter */
+  .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .tab { flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-weight: 600; cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--accent-bg); border-color: var(--accent-bg); color: var(--on-accent); }
+
+  /* Planer: Karte + Inspektor */
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px)); background: var(--surface); border-bottom: 1px solid var(--border); flex: none; }
+  .toolbar .info { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
+  .stage { position: relative; display: flex; flex: 1; min-height: 0; overflow: hidden; }
+  .mapwrap { position: relative; flex: 1; min-width: 0; background: var(--map); }
+  #cad { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  .mapctl { position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .mapctl .btn { padding: 0; width: 44px; background: var(--surface); }
+  .legend { position: absolute; right: 12px; top: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; max-width: 16rem; }
+  .legend summary { min-height: 44px; display: flex; align-items: center; padding: 0 12px; cursor: pointer; font-weight: 600; }
+  .legend div { padding: 0 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+  .gleis { fill: none; stroke: var(--rail); stroke-width: 4; stroke-dasharray: 8 4; }
+  .lbl-svg { fill: var(--muted); font: 11px var(--mono); }
+  .obj { cursor: pointer; }
+  .hit { fill: transparent; stroke: transparent; stroke-width: 30; pointer-events: all; }
+  .trasse { fill: none; stroke-width: 5; stroke-linecap: round; }
+  .lst { stroke: var(--t-lst); } .tk { stroke: var(--t-tk); }
+  .node { fill: var(--surface); stroke: var(--t-lst); stroke-width: 2; }
+  .node-t { fill: var(--t-lst); font: 700 10px var(--font); }
+  .schrank { fill: var(--accent-bg); stroke: var(--surface); stroke-width: 1.5; }
+  .muffe { fill: var(--t-tk); stroke: var(--surface); stroke-width: 1.5; }
+  .obj.sel .trasse, .obj.sel .node, .obj.sel .schrank, .obj.sel .muffe { stroke: var(--accent); stroke-width: 4; }
+  .obj-t { fill: var(--text); font: 600 11px var(--font); }
+
+  .insp { position: absolute; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; z-index: 5; transition: transform .2s; }
+  /* Handy: Bottom-Sheet, halb oder voll */
+  .insp { left: 0; right: 0; bottom: 0; max-height: 58%; border-radius: 16px 16px 0 0; transform: translateY(105%); box-shadow: 0 -8px 24px rgba(0,0,0,.25); }
+  .insp.open { transform: none; }
+  .insp.full { height: 94%; max-height: 94%; }
+  .handle { align-self: center; width: 64px; min-height: 28px; display: flex; align-items: center; justify-content: center; border: 0; background: transparent; cursor: pointer; }
+  .handle::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--rail); }
+  /* Tablet: Panel von rechts */
+  @media (min-width: 600px) {
+    .insp { left: auto; top: 0; bottom: 0; width: 22rem; max-height: none; height: auto; border-radius: 0; border-width: 0 0 0 1px; transform: translateX(105%); box-shadow: -8px 0 24px rgba(0,0,0,.18); }
+    .insp.full { height: auto; max-height: none; }
+    .handle { display: none; }
+  }
+  /* Desktop: dauerhaft sichtbar */
+  @media (min-width: 1024px) {
+    .insp { position: static; transform: none; flex: none; box-shadow: none; }
+    .insp-close { display: none !important; }
+  }
+  .insp-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 4px 16px 12px; border-bottom: 1px solid var(--border); }
+  .insp-b { padding: 12px 16px; overflow-y: auto; flex: 1; display: grid; gap: 8px; align-content: start; grid-template-columns: 1fr; }
+  .insp-f { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+  .fld { background: var(--surface2); border-radius: 8px; padding: 8px 10px; }
+  .fld > span { display: block; font-size: 11px; color: var(--muted); }
+  .fld b { font-weight: 600; overflow-wrap: anywhere; }
+
+  /* Fortschritt */
+  .bar { height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden; margin-top: 10px; }
+  .bar > i { display: block; height: 100%; border-radius: 4px; }
+  .grid-auto { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 600px) { .grid-auto.c2 { grid-template-columns: repeat(2, 1fr); } }
+  @media (min-width: 1024px) { .grid-auto.c3 { grid-template-columns: repeat(3, 1fr); } }
+  .row-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .row-item:last-child { border-bottom: 0; }
+
+  /* Dialoge: Handy als Sheet, sonst zentriert */
+  dialog { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 0; width: min(34rem, calc(100% - 32px)); max-height: 90%; overflow: hidden; }
+  dialog[open] { display: flex; flex-direction: column; }
+  dialog::backdrop { background: rgba(5, 10, 20, .6); }
+  @media (max-width: 599px) { dialog { margin: auto 0 0 0; width: 100%; max-width: 100%; border-radius: 16px 16px 0 0; border-width: 1px 0 0; } }
+  .dlg-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--border); font-weight: 700; }
+  .dlg-b { padding: 16px; overflow-y: auto; }
+  .dlg-f { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); }
+  .form-grid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 600px) { .form-grid { grid-template-columns: repeat(2, 1fr); } .form-grid .wide { grid-column: 1 / -1; } }
+  .form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .form-grid input:not([type=checkbox]), .form-grid textarea { min-height: 44px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); padding: 8px 10px; font-weight: 400; color: var(--text); }
+  .form-grid .chk { flex-direction: row; align-items: center; gap: 10px; min-height: 44px; }
+  .form-grid .chk input { width: 22px; height: 22px; }
+  .err { color: var(--bad); font-size: 12px; font-weight: 600; }
+
+  #toast { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 12px); max-width: calc(100% - 32px); background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 100; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @media (min-width: 600px) { #toast { bottom: 24px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+  /* Sichtbarkeit je Breakpoint: Handy < 600 px, Tablet 600-1023 px, Desktop ab 1024 px */
+  .hidden { display: none; }
+  @media (min-width: 600px) {
+    .sm\:hidden { display: none; } .sm\:block { display: block; }
+    .sm\:inline { display: inline; } .sm\:table-cell { display: table-cell; }
+  }
+  @media (min-width: 1024px) { .lg\:inline { display: inline; } .lg\:table-cell { display: table-cell; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <button id="railToggle" class="btn sm rail-toggle" aria-label="Navigation ein- oder ausklappen" style="display:none"><i data-lucide="menu" class="ic"></i></button>
+    <span class="logo">DB <small>InfraGO</small></span>
+    <span class="ttl">Trassen- &amp; Kabelnetz-Planung</span>
+    <span style="flex:1"></span>
+    <label class="sr" for="roleSel" style="position:absolute;left:-9999px">Aktive Rolle</label>
+    <select id="roleSel" class="sel-role" aria-label="Aktive Rolle">
+      <option value="ADMIN">ADMIN</option>
+      <option value="PLANER" selected>PLANER</option>
+      <option value="BAULEITER">BAULEITER</option>
+      <option value="VIEWER">VIEWER</option>
+    </select>
+    <button id="themeBtn" class="btn" aria-label="Darstellung wechseln"><i data-lucide="sun-moon" class="ic"></i></button>
+  </header>
+  <div class="body-row">
+    <nav id="rail" class="rail" aria-label="Hauptnavigation"></nav>
+    <main id="main"></main>
+  </div>
+  <nav id="tabbar" class="tabbar" aria-label="Hauptnavigation mobil"></nav>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlgT"><div class="dlg-h"><span id="dlgT"></span><button class="btn sm" data-close aria-label="Schließen"><i data-lucide="x" class="ic"></i></button></div><div class="dlg-b" id="dlgB"></div></dialog>
+<dialog id="frm" aria-labelledby="frmT">
+  <form id="frmEl" method="dialog" novalidate style="display:flex;flex-direction:column;min-height:0">
+    <div class="dlg-h"><span id="frmT"></span><button type="button" class="btn sm" data-close aria-label="Schließen"><i data-lucide="x" class="ic"></i></button></div>
+    <div class="dlg-b"><div id="frmB" class="form-grid"></div></div>
+    <div class="dlg-f"><button type="button" class="btn" data-close>Abbrechen</button><button type="submit" class="btn primary">Speichern</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  // ---------- Nachschlagetabellen (Lookups) ----------
+  const TODAY = new Date().toISOString().slice(0, 10);
+  const base = [
+    { k: 'code', label: 'Code', prio: 1, mono: true, card: true, req: true },
+    { k: 'bezeichnung', label: 'Bezeichnung', prio: 1, card: true, req: true, head: true },
+    { k: 'beschreibung', label: 'Beschreibung', prio: 2, card: true, wide: true },
+    { k: 'sortierung', label: 'Sortierung', prio: 3, type: 'number' },
+    { k: 'aktiv', label: 'Aktiv', prio: 2, type: 'bool' },
+    { k: 'gueltig_von', label: 'Gültig von', prio: 3, type: 'date' },
+    { k: 'gueltig_bis', label: 'Gültig bis', prio: 3, type: 'date' },
+  ];
+  const mk = (code, bez, besch, n, extra = {}) => ({ code, bezeichnung: bez, beschreibung: besch, sortierung: n, aktiv: true, gueltig_von: '2024-01-01', gueltig_bis: '', ...extra });
+  const LOOKUPS = {
+    gewerk: { label: 'Gewerk', cols: base, rows: [
+      mk('LST', 'Leit- und Sicherungstechnik', 'Signal-, Weichen- und Gleisfreimeldekabel', 10),
+      mk('TK', 'Telekommunikation / LWL', 'Glasfaser und Fernmeldekabel im HDPE-Rohrverband', 20),
+      mk('50HZ', 'Energie 50 Hz', 'Mittel- und Niederspannungskabel der Bahnenergie', 30),
+    ] },
+    objekt_typ: { label: 'Objekttyp', cols: base, rows: [
+      mk('SCHACHT', 'Kabelschacht', 'Ziehschacht oder Ziehmuffenschacht', 10),
+      mk('MUFFE', 'Kabelmuffe', 'Durchgangs- oder Abzweigmuffe', 20),
+      mk('SCHRANK', 'Muffenschrank', 'Koppelpunkt mit Spleißkassette', 30),
+      mk('TRASSE', 'Kabeltrasse', 'Kanal oder Rohrverband zwischen zwei Knoten', 40),
+      mk('KABEL', 'Kabel', 'Einzelne Leitung mit Belegungsbezeichnung', 50),
+    ] },
+    bauart: { label: 'Bauart', cols: base, rows: [
+      mk('BS-G2', 'Betonschacht Gr. 2 (DB Standard)', '150 x 100 x 120 cm', 10),
+      mk('KS-GT', 'Kunststoffschacht GreenTrough (Leichtbau)', '100 x 80 x 90 cm', 20),
+      mk('KK-3A', 'Kabelkanal Typ IIIa mit Abdeckstein', 'Betonkabelkanal für LST', 30),
+      mk('HDPE-RV', 'HDPE-Rohrverband', 'Rohrverband für TK und LWL', 40),
+      mk('GFK-SR', 'GfK-Schrank mit Schwenkrahmen', 'Muffenschrank mit Spleißkassette', 50),
+      mk('GEL-1KV', 'Gelmuffe 1 kV', 'Durchgangsmuffe für Energiekabel', 60),
+    ] },
+    kabeltyp: { label: 'Kabeltyp', cols: [
+      ...base.slice(0, 3),
+      { k: 'aderzahl', label: 'Adern / Fasern', prio: 2, card: true },
+      { k: 'durchmesser_mm', label: 'Durchmesser', prio: 3, card: true, unit: ' mm' },
+      { k: 'spannung', label: 'Spannungsebene', prio: 3 },
+      ...base.slice(3),
+    ], rows: [
+      mk('SIG-4X0.9', 'A-2YF(L)2Y 1x4x0.9 (Signal)', 'Signalkabel für LST', 10, { aderzahl: '4 Adern', durchmesser_mm: '18,5', spannung: 'Schwachstrom' }),
+      mk('LWL-96G', 'A-DQ(ZN)2Y 96G (LWL-Glasfaser)', 'Lichtwellenleiter', 20, { aderzahl: '96 Fasern', durchmesser_mm: '12,0', spannung: 'keine' }),
+      mk('MS-20KV', 'NA2XS2Y 1x150 RM/25 20 kV', 'Einleiter-Mittelspannungskabel', 30, { aderzahl: '1 Leiter', durchmesser_mm: '34,0', spannung: '20 kV' }),
+    ] },
+    status_freigabe: { label: 'Freigabe', cols: base, rows: [
+      mk('ENTWURF', 'Entwurf', 'In Bearbeitung durch den Planer', 10),
+      mk('IN_PRUEFUNG', 'In Prüfung', 'Zur fachtechnischen Prüfung eingereicht', 20),
+      mk('GENEHMIGT', 'Genehmigt', 'Freigegeben für die Ausführung', 30),
+      mk('ABGELEHNT', 'Abgelehnt', 'Mit Auflagen zurückgegeben', 40),
+    ] },
+    status_bau: { label: 'Baustatus', cols: base, rows: [
+      mk('GEPLANT', 'Geplant', 'Noch nicht begonnen', 10),
+      mk('AUSHUB', 'Aushub', 'Tiefbau läuft', 20),
+      mk('VERLEGT', 'Verlegt', 'Kanal oder Rohr verlegt', 30),
+      mk('EINGEBAUT', 'Eingebaut', 'Durch Bauüberwachung quittiert', 40),
+      mk('ABGENOMMEN', 'Abgenommen', 'Abnahme erfolgt', 50),
+    ] },
+  };
+  const lk = (t, code) => (LOOKUPS[t].rows.find(r => r.code === code) || {}).bezeichnung || code;
+
+  const TONE = { GENEHMIGT: 'ok', IN_PRUEFUNG: 'warn', ENTWURF: 'neutral', ABGELEHNT: 'bad', ABGENOMMEN: 'ok', EINGEBAUT: 'ok', VERLEGT: 'info', AUSHUB: 'warn', GEPLANT: 'neutral' };
+  const TICON = { ok: 'circle-check', warn: 'clock', bad: 'circle-x', info: 'info', neutral: 'circle-dashed' };
+  const statusChip = (t, code) => { const tone = TONE[code] || 'neutral'; return `<span class="chip ${tone}"><i data-lucide="${TICON[tone]}" class="ic"></i>${esc(lk(t, code))}</span>`; };
+
+  // ---------- Stamm- und Fachdaten ----------
+  const OBJ = {
+    'SCH-01': { id: 'SCH-01', typ: 'SCHACHT', name: 'Kabelschacht SCH-01', bauart: 'BS-G2', gewerk: 'LST', km: '12,410', abm: '150 x 100 x 120 cm', belegung: '3 von 6 Rohre belegt', bau: 'ABGENOMMEN' },
+    'SCH-02': { id: 'SCH-02', typ: 'SCHACHT', name: 'Ziehmuffenschacht SCH-02', bauart: 'KS-GT', gewerk: 'LST', km: '12,650', abm: '100 x 80 x 90 cm', belegung: '2 von 4 Rohre belegt', bau: 'EINGEBAUT' },
+    'SCH-03': { id: 'SCH-03', typ: 'SCHACHT', name: 'Kabelschacht SCH-03', bauart: 'BS-G2', gewerk: 'LST', km: '12,850', abm: '150 x 100 x 120 cm', belegung: '1 von 6 Rohre belegt', bau: 'VERLEGT' },
+    'T-101': { id: 'T-101', typ: 'TRASSE', name: 'Haupttrasse Nord', bauart: 'KK-3A', gewerk: 'LST', laenge: '200,0 m', belegung: '60 % Auslastung', bau: 'VERLEGT' },
+    'T-102': { id: 'T-102', typ: 'TRASSE', name: 'Verbindung zum Schrank', bauart: 'KK-3A', gewerk: 'LST', laenge: '220,0 m', belegung: '25 % Auslastung', bau: 'AUSHUB' },
+    'T-103': { id: 'T-103', typ: 'TRASSE', name: 'Südtrasse', bauart: 'HDPE-RV', gewerk: 'TK', laenge: '560,0 m', belegung: '40 % Auslastung', bau: 'GEPLANT' },
+    'MS-01': { id: 'MS-01', typ: 'SCHRANK', name: 'Muffenschrank MS-01', bauart: 'GFK-SR', gewerk: 'LST', km: '12,650', belegung: '12 Spleißverbindungen', bau: 'EINGEBAUT' },
+    'M-201': { id: 'M-201', typ: 'MUFFE', name: 'Durchgangsmuffe M-201', bauart: 'GEL-1KV', gewerk: '50HZ', km: '12,580', bau: 'GEPLANT' },
+  };
+  const KABEL = [
+    { id: 'KBL-LST-0081', gewerk: 'LST', typ: 'SIG-4X0.9', verlauf: 'SCH-01 ➔ MS-01', frei: 'GENEHMIGT' },
+    { id: 'KBL-TK-9012', gewerk: 'TK', typ: 'LWL-96G', verlauf: 'SCH-01 ➔ SCH-03', frei: 'IN_PRUEFUNG' },
+    { id: 'KBL-E50-0042', gewerk: '50HZ', typ: 'MS-20KV', verlauf: 'SCH-02 ➔ M-201', frei: 'GENEHMIGT' },
+    { id: 'KBL-TK-9015', gewerk: 'TK', typ: 'LWL-96G', verlauf: 'SCH-03 ➔ M-201', frei: 'ENTWURF' },
+  ];
+  const kabelCols = [
+    { k: 'id', label: 'Kabel-ID', prio: 1, mono: true, head: true, render: r => esc(r.id) },
+    { k: 'gewerk', label: 'Gewerk', prio: 1, card: true, render: r => `<span class="chip neutral" title="${esc(lk('gewerk', r.gewerk))}">${esc(r.gewerk)}</span>` },
+    { k: 'typ', label: 'Kabeltyp', prio: 2, card: true, render: r => esc(lk('kabeltyp', r.typ)) },
+    { k: 'verlauf', label: 'Verlauf (Von ➔ Bis)', prio: 2, card: true, render: r => esc(r.verlauf) },
+    { k: 'dm', label: 'Durchmesser', prio: 3, render: r => esc(LOOKUPS.kabeltyp.rows.find(x => x.code === r.typ).durchmesser_mm) + ' mm' },
+    { k: 'frei', label: 'Freigabe', prio: 1, badge: true, render: r => statusChip('status_freigabe', r.frei) },
+  ];
+
+  const ROLES = {
+    ADMIN: { views: ['planer', 'katalog', 'lookups', 'bau', 'export'], edit: true, lookupEdit: true, badge: 'Systemadministrator' },
+    PLANER: { views: ['planer', 'katalog', 'lookups', 'export'], edit: true, badge: 'LST-Planungsingenieur' },
+    BAULEITER: { views: ['planer', 'bau', 'export'], quit: true, badge: 'Bauüberwachung' },
+    VIEWER: { views: ['planer', 'katalog', 'lookups'], badge: 'Nur Lesezugriff' },
+  };
+  const NAV = {
+    planer: { label: 'Gleis- & Trassenplaner', short: 'Planer', icon: 'map' },
+    katalog: { label: 'Kabelkatalog', short: 'Kabel', icon: 'cable' },
+    lookups: { label: 'Nachschlagewerte', short: 'Lookups', icon: 'table-2' },
+    bau: { label: 'Baufortschritt', short: 'Bau', icon: 'hard-hat' },
+    export: { label: 'PlanPro / GIS-Export', short: 'Export', icon: 'download' },
+  };
+
+  // ---------- Zustand und Helfer ----------
+  const S = { role: 'PLANER', view: 'planer', sel: 'T-101', lookup: 'gewerk', vb: { x: 0, y: 0, w: 800, h: 500 } };
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const icons = () => { try { if (window.lucide) window.lucide.createIcons(); } catch (e) {} };
+  let tt; const toast = m => { const el = $('toast'); el.textContent = m; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 2600); };
+  const pcls = c => c.prio === 3 ? 'hidden lg:table-cell' : c.prio === 2 ? 'hidden sm:table-cell' : '';
+  const cell = (c, r) => c.render ? c.render(r) : c.type === 'bool' ? (r[c.k] ? '<span class="chip ok"><i data-lucide="circle-check" class="ic"></i>aktiv</span>' : '<span class="chip neutral">inaktiv</span>') : esc((r[c.k] ?? '') === '' ? '–' : r[c.k]) + (c.unit && r[c.k] ? c.unit : '');
+
+  // Tabelle ab Tablet, Kartenliste auf dem Handy; Tippen öffnet alle Felder
+  let CUR = { cols: [], rows: [] };
+  function dataView(cols, rows) {
+    CUR = { cols, rows };
+    const head = cols.find(c => c.head), badge = cols.find(c => c.badge), kv = cols.filter(c => c.card && c !== head && c !== badge);
+    return `<div class="tbl-wrap hidden sm:block"><table class="tbl"><thead><tr>${cols.map(c => `<th scope="col" class="${pcls(c)}">${esc(c.label)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((r, i) => `<tr tabindex="0" data-i="${i}">${cols.map(c => `<td class="${pcls(c)}${c.mono ? ' mono' : ''}">${cell(c, r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <div class="sm:hidden"><ul class="cards">${rows.map((r, i) => `<li><button class="card" data-i="${i}"><span class="card-h"><span>${cell(head, r)}</span>${badge ? cell(badge, r) : ''}</span>
+        <dl class="kv" style="margin:0">${kv.map(c => `<dt>${esc(c.label)}</dt><dd>${cell(c, r)}</dd>`).join('')}</dl></button></li>`).join('')}</ul></div>`;
+  }
+  function openDetail(i) {
+    const r = CUR.rows[i]; const head = CUR.cols.find(c => c.head);
+    $('dlgT').textContent = r[head.k] ?? '';
+    $('dlgB').innerHTML = `<dl class="kv" style="margin:0;row-gap:8px">${CUR.cols.map(c => `<dt>${esc(c.label)}</dt><dd>${cell(c, r)}</dd>`).join('')}</dl>`;
+    $('dlg').showModal(); icons();
+  }
+
+  // ---------- Navigation ----------
+  function renderNav() {
+    const items = ROLES[S.role].views;
+    $('rail').innerHTML = items.map(v => `<button class="nav-btn" data-view="${v}" ${S.view === v ? 'aria-current="page"' : ''} title="${esc(NAV[v].label)}"><i data-lucide="${NAV[v].icon}" class="ic"></i><span class="lbl">${esc(NAV[v].label)}</span></button>`).join('');
+    $('tabbar').innerHTML = items.map(v => `<button class="nav-btn" data-view="${v}" ${S.view === v ? 'aria-current="page"' : ''}><i data-lucide="${NAV[v].icon}" class="ic"></i><span>${esc(NAV[v].short)}</span></button>`).join('');
+  }
+  function go(v) { S.view = v; render(); }
+
+  // ---------- Ansichten ----------
+  function render() {
+    if (!ROLES[S.role].views.includes(S.view)) S.view = 'planer';
+    renderNav();
+    const m = $('main'); m.className = S.view === 'planer' ? 'fill' : '';
+    ({ planer: viewPlaner, katalog: viewKatalog, lookups: viewLookups, bau: viewBau, export: viewExport })[S.view](m);
+    icons();
+  }
+
+  function viewKatalog(m) {
+    m.innerHTML = `<div class="page"><div class="head-row"><div><h2>Kabel- &amp; Komponenten-Katalog</h2><p class="sub">Alle projektierten Leitungen im Streckenabschnitt STK 6100. Tippen zeigt alle Felder.</p></div>
+      ${ROLES[S.role].edit ? '<button class="btn primary" data-toast="Neues Kabel anlegen (Preview)"><i data-lucide="plus" class="ic"></i>Kabel hinzufügen</button>' : ''}</div>${dataView(kabelCols, KABEL)}</div>`;
+  }
+
+  function viewLookups(m) {
+    const L = LOOKUPS[S.lookup], canEdit = ROLES[S.role].lookupEdit;
+    m.innerHTML = `<div class="page"><div class="head-row"><div><h2>Nachschlagewerte</h2><p class="sub">Einheitliche Auswahllisten für Formulare und Filter. ${canEdit ? 'Einträge werden nicht gelöscht, sondern deaktiviert.' : 'Pflege nur durch ADMIN.'}</p></div>
+      ${canEdit ? '<button class="btn primary" id="newLk"><i data-lucide="plus" class="ic"></i>Neuer Eintrag</button>' : ''}</div>
+      <div class="tabs" role="tablist" aria-label="Nachschlagetabellen">${Object.entries(LOOKUPS).map(([k, v]) => `<button class="tab" role="tab" data-lk="${k}" aria-selected="${k === S.lookup}">${esc(v.label)}</button>`).join('')}</div>
+      <div class="muted" style="font-size:12px">Tabelle <span class="mono">${S.lookup}</span> · ${L.rows.filter(r => r.aktiv).length} von ${L.rows.length} Einträgen aktiv</div>
+      ${dataView(L.cols, L.rows)}</div>`;
+    const nb = $('newLk'); if (nb) nb.onclick = openForm;
+  }
+
+  function openForm() {
+    const L = LOOKUPS[S.lookup];
+    $('frmT').textContent = `Neuer Eintrag: ${L.label}`;
+    $('frmB').innerHTML = L.cols.map(c => {
+      if (c.type === 'bool') return `<label class="chk"><input type="checkbox" id="f_${c.k}" checked>${esc(c.label)}</label>`;
+      if (c.k === 'beschreibung') return `<label class="wide">${esc(c.label)}<textarea id="f_${c.k}" rows="2"></textarea></label>`;
+      const v = c.k === 'sortierung' ? (Math.max(0, ...L.rows.map(r => r.sortierung)) + 10) : c.k === 'gueltig_von' ? TODAY : '';
+      return `<label>${esc(c.label)}${c.req ? ' *' : ''}<input id="f_${c.k}" type="${c.type || 'text'}" value="${v}" ${c.req ? 'required' : ''} ${c.k === 'durchmesser_mm' ? 'inputmode="decimal"' : ''} ${c.k === 'code' ? 'autocapitalize="characters"' : ''}></label>`;
+    }).join('') + '<div id="frmErr" class="err wide" role="alert"></div>';
+    $('frm').showModal();
+  }
+  function saveForm(e) {
+    e.preventDefault();
+    const L = LOOKUPS[S.lookup], row = {}; let err = '';
+    L.cols.forEach(c => { const el = $('f_' + c.k); row[c.k] = c.type === 'bool' ? el.checked : c.type === 'number' ? Number(el.value) : el.value.trim(); });
+    row.code = row.code.toUpperCase();
+    if (!row.code || !row.bezeichnung) err = 'Code und Bezeichnung sind Pflichtfelder.';
+    else if (!/^[A-Z0-9_.\-]+$/.test(row.code)) err = 'Code darf nur Großbuchstaben, Ziffern, Punkt, Bindestrich und Unterstrich enthalten.';
+    else if (L.rows.some(r => r.code === row.code)) err = `Der Code ${row.code} existiert bereits.`;
+    if (err) { $('frmErr').textContent = err; return; }
+    L.rows.push(row); L.rows.sort((a, b) => a.sortierung - b.sortierung);
+    $('frm').close(); toast(`Eintrag ${row.code} gespeichert`); render();
+  }
+
+  function viewBau(m) {
+    const p = (t, a, b, col) => `<div class="box"><div class="muted">${t}</div><div style="font-size:22px;font-weight:700;margin-top:4px">${a}</div><div class="bar" role="progressbar" aria-valuenow="${b}" aria-valuemin="0" aria-valuemax="100" aria-label="${t}"><i style="width:${b}%;background:${col}"></i></div><div class="muted" style="text-align:right;font-size:12px;margin-top:4px">${b} % abgeschlossen</div></div>`;
+    m.innerHTML = `<div class="page"><div><h2>Baufortschritt &amp; Überwachung</h2><p class="sub">Rückmeldung der Bauüberwachung aus dem Kabeltiefbau.</p></div>
+      <div class="grid-auto c3">${p('Tiefgraben &amp; Trassenbau', '1.240 m / 1.800 m', 68, 'var(--ok)')}${p('Schachtmontage', '14 / 18 Schächte', 77, 'var(--t-lst)')}${p('Kabeleinzug &amp; Spleißarbeiten', '450 m / 2.100 m', 21, 'var(--t-tk)')}</div>
+      <div class="box"><h3 style="margin:0 0 4px;font-size:15px">Quittierung je Objekt</h3>${Object.values(OBJ).map(o => `<div class="row-item"><div style="min-width:0"><b>${esc(o.name)}</b><div class="muted mono">${o.id} · ${esc(lk('objekt_typ', o.typ))}</div></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${statusChip('status_bau', o.bau)}${ROLES[S.role].quit && o.bau !== 'EINGEBAUT' && o.bau !== 'ABGENOMMEN' ? `<button class="btn ok sm" data-quit="${o.id}"><i data-lucide="circle-check" class="ic"></i>Als eingebaut quittieren</button>` : ''}</div></div>`).join('')}</div></div>`;
+  }
+
+  function viewExport(m) {
+    const c = (ic, t, d, b) => `<div class="box" style="display:flex;flex-direction:column;gap:12px"><div style="display:flex;gap:12px;align-items:flex-start"><span class="chip info" style="padding:10px"><i data-lucide="${ic}" class="ic" style="width:22px;height:22px"></i></span><div><b>${t}</b><div class="muted">${d}</div></div></div><button class="btn" data-toast="Export gestartet: ${b} wird erzeugt (Preview)"><i data-lucide="download" class="ic"></i>${b} erzeugen</button></div>`;
+    m.innerHTML = `<div class="page"><div><h2>Datenexport &amp; Schnittstellen</h2><p class="sub">Trassen- und Leitungsbestand nach DB-InfraGO-Standard, Koordinatensystem EPSG:25832.</p></div><div class="grid-auto c2">${c('file-code', 'PlanPro XML (LST)', 'Austauschformat für die Sicherungstechnik.', 'PlanPro XML')}${c('map', 'GeoJSON / GIS', 'Für ArcGIS, QGIS oder DB-GIS-Systeme.', 'GeoJSON')}</div></div>`;
+  }
+
+  // ---------- Planer: Karte und Inspektor ----------
+  function viewPlaner(m) {
+    const r = ROLES[S.role];
+    m.innerHTML = `<div class="toolbar"><div class="info"><b class="hidden sm:inline">Netzknoten</b><span class="chip neutral mono">Bbf Hbf West – Abzw Nord</span><span class="muted hidden lg:inline">EPSG:25832 (UTM32)</span></div>
+      ${r.edit ? '<div style="display:flex;gap:8px"><button class="btn sm primary" data-toast="Klicken Sie auf die Karte, um die Position festzulegen."><i data-lucide="plus" class="ic"></i><span class="hidden sm:inline">Schacht / Schrank setzen</span></button><button class="btn sm" data-toast="Wählen Sie Start- und Endschacht."><i data-lucide="route" class="ic"></i><span class="hidden sm:inline">Kabeltrasse ziehen</span></button></div>' : ''}</div>
+      <div class="stage"><div class="mapwrap">
+        <svg id="cad" viewBox="${S.vb.x} ${S.vb.y} ${S.vb.w} ${S.vb.h}" role="img" aria-label="Kartenansicht der Kabeltrassen im Streckenabschnitt STK 6100">
+          <path class="gleis" d="M 50 250 Q 250 180 450 250 T 750 250"/><path class="gleis" d="M 50 270 Q 250 200 450 270 T 750 270"/>
+          <text class="lbl-svg" x="70" y="235">Gleis 1 (STK 6100)</text><text class="lbl-svg" x="70" y="295">Gleis 2 (STK 6100)</text>
+          <g class="obj" data-id="T-101"><path class="hit" d="M 120 180 L 320 140 L 520 180"/><path class="trasse lst" d="M 120 180 L 320 140 L 520 180"/></g>
+          <g class="obj" data-id="T-102"><path class="hit" d="M 320 140 L 320 80 L 480 80"/><path class="trasse lst" stroke-dasharray="6 4" d="M 320 140 L 320 80 L 480 80"/></g>
+          <g class="obj" data-id="T-103"><path class="hit" d="M 120 330 L 450 330 L 680 310"/><path class="trasse tk" d="M 120 330 L 450 330 L 680 310"/></g>
+          <g class="obj" data-id="SCH-01" transform="translate(120 180)"><circle class="hit" r="26" stroke="none"/><rect class="node" x="-13" y="-13" width="26" height="26" rx="3"/><text class="node-t" x="-8" y="4">S1</text></g>
+          <g class="obj" data-id="SCH-02" transform="translate(320 140)"><circle class="hit" r="26" stroke="none"/><circle class="node" r="13"/><text class="node-t" x="-8" y="4">S2</text></g>
+          <g class="obj" data-id="SCH-03" transform="translate(520 180)"><circle class="hit" r="26" stroke="none"/><rect class="node" x="-13" y="-13" width="26" height="26" rx="3"/><text class="node-t" x="-8" y="4">S3</text></g>
+          <g class="obj" data-id="MS-01" transform="translate(480 80)"><circle class="hit" r="26" stroke="none"/><polygon class="schrank" points="0,-15 15,11 -15,11"/><text class="obj-t" x="22" y="4">MS-01 (LST)</text></g>
+          <g class="obj" data-id="M-201" transform="translate(300 330)"><circle class="hit" r="26" stroke="none"/><circle class="muffe" r="8"/><text class="obj-t" x="-26" y="26">Muffe M-201</text></g>
+        </svg>
+        <div class="mapctl"><button class="btn" id="zIn" aria-label="Vergrößern"><i data-lucide="plus" class="ic"></i></button><button class="btn" id="zOut" aria-label="Verkleinern"><i data-lucide="minus" class="ic"></i></button><button class="btn" id="zReset" aria-label="Ansicht zurücksetzen"><i data-lucide="locate-fixed" class="ic"></i></button></div>
+        <details class="legend"><summary>Legende</summary><div><span><i style="background:var(--t-lst)"></i>Betonkabelkanal (LST)</span><span><i style="background:var(--t-tk)"></i>HDPE-Rohrverband (TK / LWL)</span><span><i style="border:2px solid var(--t-lst)"></i>Kabelschacht</span><span><i style="background:var(--accent-bg)"></i>Muffenschrank</span></div></details>
+      </div>
+      <aside id="insp" class="insp" aria-label="Objekt-Inspektor"></aside></div>`;
+    mapInit(); markSel(); fillInsp(false);
+  }
+
+  function markSel() { document.querySelectorAll('.obj').forEach(g => g.classList.toggle('sel', g.dataset.id === S.sel)); }
+  function fillInsp(open) {
+    const el = $('insp'); if (!el) return; const o = OBJ[S.sel], r = ROLES[S.role];
+    if (open) el.classList.add('open');
+    if (!o) { el.innerHTML = '<div class="insp-b"><p class="muted">Wählen Sie ein Objekt auf der Karte, um Eigenschaften anzuzeigen.</p></div>'; return; }
+    const f = (l, v) => v ? `<div class="fld"><span>${l}</span><b>${v}</b></div>` : '';
+    const actions = r.edit ? `<button class="btn" data-act="edit"><i data-lucide="pencil" class="ic"></i>Bearbeiten</button><button class="btn danger" data-act="del"><i data-lucide="trash-2" class="ic"></i>Objekt löschen</button>`
+      : r.quit ? (o.bau === 'EINGEBAUT' || o.bau === 'ABGENOMMEN' ? '<p class="muted" style="margin:0">Bereits quittiert.</p>' : '<button class="btn ok" data-act="quit"><i data-lucide="circle-check" class="ic"></i>Als eingebaut quittieren</button>')
+      : '<p class="muted" style="margin:0">Keine Bearbeitungsrechte im Viewer-Modus.</p>';
+    el.innerHTML = `<button class="handle" data-act="sheet" aria-label="Inspektor vergrößern oder verkleinern"></button>
+      <div class="insp-h"><div style="min-width:0"><div class="muted mono">${o.id}</div><b style="font-size:16px">${esc(o.name)}</b></div><button class="btn sm insp-close" data-act="close" aria-label="Inspektor schließen"><i data-lucide="x" class="ic"></i></button></div>
+      <div class="insp-b">${f('Objekttyp', esc(lk('objekt_typ', o.typ)))}${f('Bauart', esc(lk('bauart', o.bauart)))}${f('Gewerk', esc(lk('gewerk', o.gewerk)))}${f('Streckenkilometer', o.km ? `<span class="mono">km ${o.km}</span>` : '')}${f('Trassenlänge', esc(o.laenge))}${f('Abmessung', esc(o.abm))}${f('Belegung', esc(o.belegung))}${f('Baustatus', statusChip('status_bau', o.bau))}</div>
+      <div class="insp-f">${actions}</div>`;
+    icons();
+  }
+
+  function mapInit() {
+    const svg = $('cad'), ptr = new Map(); let moved = false, drag = 0, last = 0;
+    const apply = () => svg.setAttribute('viewBox', `${S.vb.x} ${S.vb.y} ${S.vb.w} ${S.vb.h}`);
+    const zoom = f => { const v = S.vb, cx = v.x + v.w / 2, cy = v.y + v.h / 2, w = Math.min(1600, Math.max(200, v.w / f)), h = w * 500 / 800; S.vb = { x: cx - w / 2, y: cy - h / 2, w, h }; apply(); };
+    const dist = () => { const p = [...ptr.values()]; return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); };
+    svg.addEventListener('pointerdown', e => { ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false; drag = 0; if (ptr.size === 2) last = dist(); });
+    svg.addEventListener('pointermove', e => {
+      const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (ptr.size === 1) { drag += Math.abs(dx) + Math.abs(dy); if (drag > 8) { moved = true; const b = svg.getBoundingClientRect(), s = Math.max(S.vb.w / b.width, S.vb.h / b.height); S.vb.x -= dx * s; S.vb.y -= dy * s; apply(); } }
+      else if (ptr.size === 2) { const d = dist(); if (last) zoom(d / last); last = d; moved = true; }
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => svg.addEventListener(t, e => { ptr.delete(e.pointerId); last = 0; }));
+    svg.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+    svg.addEventListener('click', e => { const g = e.target.closest('[data-id]'); if (g && !moved) { S.sel = g.dataset.id; markSel(); fillInsp(true); } });
+    $('zIn').onclick = () => zoom(1.3); $('zOut').onclick = () => zoom(1 / 1.3); $('zReset').onclick = () => { S.vb = { x: 0, y: 0, w: 800, h: 500 }; apply(); };
+  }
+
+  // ---------- Ereignisse ----------
+  document.addEventListener('click', e => {
+    const t = e.target, q = s => t.closest(s);
+    if (q('[data-close]')) { t.closest('dialog').close(); return; }
+    const nav = q('[data-view]'); if (nav) { go(nav.dataset.view); return; }
+    const row = q('[data-i]'); if (row) { openDetail(+row.dataset.i); return; }
+    const lkb = q('[data-lk]'); if (lkb) { S.lookup = lkb.dataset.lk; render(); return; }
+    const tb = q('[data-toast]'); if (tb) { toast(tb.dataset.toast); return; }
+    const qb = q('[data-quit]'); if (qb) { OBJ[qb.dataset.quit].bau = 'EINGEBAUT'; toast(`${qb.dataset.quit} als eingebaut quittiert`); render(); return; }
+    const a = q('[data-act]'); if (!a) return; const o = OBJ[S.sel], ins = $('insp');
+    if (a.dataset.act === 'sheet') ins.classList.toggle('full');
+    if (a.dataset.act === 'close') { ins.classList.remove('open', 'full'); }
+    if (a.dataset.act === 'edit') toast(`Bearbeiten-Modus geöffnet für ${o.name}`);
+    if (a.dataset.act === 'del') toast(`${o.id} wird im Preview nicht gelöscht`);
+    if (a.dataset.act === 'quit') { o.bau = 'EINGEBAUT'; toast(`${o.id} als eingebaut quittiert`); fillInsp(false); }
+  });
+  document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-i]')) { e.preventDefault(); openDetail(+e.target.dataset.i); } });
+  $('frmEl').addEventListener('submit', saveForm);
+  $('roleSel').addEventListener('change', e => { S.role = e.target.value; render(); toast(`Rolle: ${e.target.value} (${ROLES[S.role].badge})`); });
+  $('themeBtn').addEventListener('click', () => { const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme = dark ? 'light' : 'dark'; });
+  $('railToggle').addEventListener('click', () => $('rail').classList.toggle('expanded'));
+  const rt = matchMedia('(min-width: 600px) and (max-width: 1023px)'); const syncToggle = () => { $('railToggle').style.display = rt.matches ? 'inline-flex' : 'none'; }; rt.addEventListener('change', syncToggle); syncToggle();
+  window.addEventListener('load', icons);
+  render();
+</script>
+
+</body>
+</html>
